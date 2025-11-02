@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Prototype générateur logo grille 3x3</title>
+<style>
+  :root{--cell:48px}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial}
+  .app{display:flex;height:100vh}
+  .left{width:360px;padding:18px;box-sizing:border-box;border-right:1px solid #eee}
+  .canvas{flex:1;display:flex;align-items:center;justify-content:center;background:#fff}
+  label{display:block;margin:8px 0 4px;font-size:13px;color:#333}
+  .controls{max-height:calc(100vh - 120px);overflow:auto;padding-bottom:40px}
+  .circle-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .circle-row input[type=range]{flex:1}
+  .circle-row .name{width:44px;font-weight:600}
+  .circle-row .val{width:40px;text-align:right;color:#444}
+  .small{font-size:12px;color:#666}
+  button{margin-top:12px;padding:8px 12px;border-radius:8px;border:0;background:#111;color:#fff;cursor:pointer}
+  .footer{position:absolute;left:18px;bottom:18px}
+  .controls .picker{display:flex;gap:8px;align-items:center}
+  svg{background:#ffffff;box-shadow:0 4px 18px rgba(0,0,0,0.06)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="left">
+    <h3>Générateur 3x3, prototype</h3>
+    <p class="small">Grille 11x11, centres en C3 F3 I3 C6 F6 I6 C9 F9 I9. Taille 1x 2x 3x. Cercles pleins et export SVG. Les congés seront ajoutés ensuite.</p>
+
+    <div class="controls" id="controls"></div>
+
+    <button id="exportBtn">Exporter SVG</button>
+    <div class="footer small">Ouvre le fichier dans ton navigateur pour tester</div>
+  </div>
+
+  <div class="canvas">
+    <div id="stage"></div>
+  </div>
+</div>
+
+<script>
+/* Configuration */
+const cell = 48; // px per grid unit, purely for internal math
+const viewUnit = 11; // we map the svg viewBox to 0..11 for easy coordinates
+const svgPixelSize = 660; // viewport pixel size for svg, scales to viewBox
+const centersGrid = [
+  ['C',3],['F',3],['I',3],
+  ['C',6],['F',6],['I',6],
+  ['C',9],['F',9],['I',9]
+];
+const columns = {A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,I:9,J:10,K:11};
+
+// initial sizes per your pattern
+const initialSizes = [1,3,2,3,2,1,1,2,3];
+
+// default colors
+const defaultColors = ['#000000','#000000','#000000','#000000','#000000','#000000','#000000','#000000','#000000'];
+
+// utility converts column letter and row to viewBox x y
+function gridToView(col,row){
+  const x = columns[col];
+  const y = row; // keep origin bottom-left like your description
+  return [x, y];
+}
+
+/* Model */
+let circles = centersGrid.map((cr,i)=>{
+  const [col,row] = cr;
+  const [x,y] = gridToView(col,row);
+  return {
+    id: i,
+    name: `${col}${row}`,
+    col: col,
+    row: row,
+    cx: x,
+    cy: y,
+    size: initialSizes[i], // 1 2 or 3
+    color: defaultColors[i]
+  };
+});
+
+/* Build UI controls */
+const controls = document.getElementById('controls');
+circles.forEach((c)=>{
+  const row = document.createElement('div'); row.className='circle-row';
+  const name = document.createElement('div'); name.className='name'; name.textContent = c.name;
+  const range = document.createElement('input'); range.type='range'; range.min=1; range.max=3; range.step=1; range.value=c.size;
+  range.dataset.id = c.id;
+  const val = document.createElement('div'); val.className='val'; val.textContent = c.size+'x';
+  const colorPicker = document.createElement('input'); colorPicker.type='color'; colorPicker.value = c.color; colorPicker.title = 'Couleur RVB';
+  colorPicker.dataset.id = c.id;
+
+  range.addEventListener('input', (e)=>{
+    const id = Number(e.target.dataset.id);
+    const value = Number(e.target.value);
+    circles[id].size = value;
+    val.textContent = value+'x';
+    render();
+  });
+
+  colorPicker.addEventListener('input', (e)=>{
+    const id = Number(e.target.dataset.id);
+    circles[id].color = e.target.value;
+    render();
+  });
+
+  row.appendChild(name);
+  row.appendChild(range);
+  row.appendChild(val);
+  row.appendChild(colorPicker);
+  controls.appendChild(row);
+});
+
+/* Render svg */
+const stage = document.getElementById('stage');
+
+function render(){
+  // create svg element with viewBox 0 0 11 11 and pixel size
+  const svgns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgns,'svg');
+  svg.setAttribute('xmlns', svgns);
+  svg.setAttribute('viewBox', `0 0 ${viewUnit} ${viewUnit}`);
+  svg.setAttribute('width', svgPixelSize);
+  svg.setAttribute('height', svgPixelSize);
+  svg.style.maxWidth = '780px';
+  svg.style.maxHeight = '780px';
+
+  // optional faint grid for alignment, comment out if unwanted
+  const gridGroup = document.createElementNS(svgns,'g');
+  gridGroup.setAttribute('opacity', '0.06');
+  for(let i=0;i<=viewUnit;i++){
+    const v = document.createElementNS(svgns,'line');
+    v.setAttribute('x1', i); v.setAttribute('y1', 0); v.setAttribute('x2', i); v.setAttribute('y2', viewUnit);
+    v.setAttribute('stroke', '#000'); v.setAttribute('stroke-width', 0.02);
+    gridGroup.appendChild(v);
+    const h = document.createElementNS(svgns,'line');
+    h.setAttribute('x1', 0); h.setAttribute('y1', i); h.setAttribute('x2', viewUnit); h.setAttribute('y2', i);
+    h.setAttribute('stroke', '#000'); h.setAttribute('stroke-width', 0.02);
+    gridGroup.appendChild(h);
+  }
+  svg.appendChild(gridGroup);
+
+  // draw filled circles
+  // radius mapping: choose r = size * 0.9 so that 1x,2x,3x visually occupy sizes aligned to grid
+  // we use factor so that circles of different sizes can touch as you specified
+  function sizeToRadius(size){
+    // size 1 should be radius 0.9, size 2 radius 1.8, size 3 radius 2.7 relative to grid units, adjust if needed
+    return 0.9 * size;
+  }
+
+  circles.forEach(c=>{
+    const g = document.createElementNS(svgns,'g');
+    // convert cy to svg coordinate where origin is top-left in svg default
+    // our viewBox uses origin top-left by default, but we want row 1 at bottom.
+    // easiest: map y -> viewUnit - y
+    const cx = c.cx;
+    const cy = viewUnit - c.cy;
+    const r = sizeToRadius(c.size);
+
+    const circ = document.createElementNS(svgns,'circle');
+    circ.setAttribute('cx', cx);
+    circ.setAttribute('cy', cy);
+    circ.setAttribute('r', r);
+    circ.setAttribute('fill', c.color);
+    circ.setAttribute('stroke', 'none');
+    g.appendChild(circ);
+
+    svg.appendChild(g);
+  });
+
+  stage.innerHTML = '';
+  stage.appendChild(svg);
+}
+
+/* Export SVG */
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  const svgEl = stage.querySelector('svg');
+  // scale up the view to have correct pixel size in exported file
+  svgEl.setAttribute('width', svgPixelSize);
+  svgEl.setAttribute('height', svgPixelSize);
+  const serializer = new XMLSerializer();
+  const source = serializer.serializeToString(svgEl);
+  const blob = new Blob([source], {type: 'image/svg+xml;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'logo-grid.svg';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+/* initial render */
+render();
+</script>
+</body>
+</html>
